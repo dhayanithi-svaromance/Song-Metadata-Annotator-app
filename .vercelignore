@@ -1,0 +1,9 @@
+AnnotatorApp (1).exe_extracted/
+build/
+Annotator_v3.exe
+*.spec
+*.csv
+disassembly.txt
+.git/
+.gitignore
+README.md
