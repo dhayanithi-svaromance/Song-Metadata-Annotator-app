@@ -2,3 +2,8 @@ disassembly.txt
 __pycache__/
 *.pyc
 .DS_Store
+AnnotatorApp (1).exe_extracted/
+build/
+Annotator_v3.exe
+*.spec
+
