@@ -12,6 +12,7 @@ just double-click an `.exe`, type their name once, and start working.
 > - 🧑‍💼 **Admin** (collecting/merging data) → [`ADMIN_GUIDE.md`](ADMIN_GUIDE.md)
 > - 🏗️ **Building the Windows `.exe`** → [`BUILD_WINDOWS.md`](BUILD_WINDOWS.md)
 > - 📚 **Everything, in detail** → [`DOCUMENTATION.md`](DOCUMENTATION.md)
+> - 🗄️ **Corpus & SQLite Dataset Schema** → [`DATASET_SCHEMA.md`](DATASET_SCHEMA.md)
 
 ---
 
