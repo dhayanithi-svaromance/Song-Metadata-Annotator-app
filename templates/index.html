@@ -1,224 +1,429 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ta">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>பண் / ராகம் சிறுகுறிப்பு</title>
-    <!-- Google Fonts for premium typography -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=Inter:wght@400;500&display=swap"
-        rel="stylesheet">
-    <!-- FontAwesome for Icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Select2 for Searchable Dropdowns -->
-    <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+    <title>பண் / ராகம் சிறுகுறிப்பு — v4</title>
+    <!-- Locally-bundled fonts + icons + select2 (100% offline) -->
+    <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/vendor/select2/select2.min.css">
     <link rel="stylesheet" href="/static/css/style.css">
 </head>
 
-<body>
-    <div class="app-container">
+<body data-username="{{ username }}" data-role="{{ role }}" data-code="{{ annotator_code }}">
+<div class="app-layout">
 
-        <!-- Header Section -->
-        <header class="header">
-            <h1><i class="fa-solid fa-music"></i> பண் / ராகம் சிறுகுறிப்பு</h1>
-            <div class="top-controls">
-                <div class="input-group">
-                    <label>தேதி / ஆண்டு</label>
-                    <input type="text" id="date-year" placeholder="YYYY-MM-DD / YYYY" class="styled-input">
-                </div>
-                <div class="input-group">
-                    <label>கோப்பு பதிவேற்றம்</label>
-                    <div id="drop-zone" class="drop-zone">
-                        <p>இங்கே கோப்பை இழுத்து விடவும் அல்லது</p>
-                        <button id="browse-btn" class="action-btn primary">கோப்பு தேர்வு</button>
-                        <input type="file" id="file-input" style="display: none;" accept="audio/*">
-                    </div>
+    <!-- ============================= HEADER ============================= -->
+    <header class="app-header">
+        <div class="brand"><i class="fa-solid fa-music"></i> பண் / ராகம் சிறுகுறிப்பு</div>
+        <div class="header-right">
+            <label class="link-btn" for="tamil-toggle" title="தமிழ் தட்டச்சு (Ctrl+G)">
+                <input type="checkbox" id="tamil-toggle" checked style="width:16px;height:16px;">
+                தமிழ் தட்டச்சு
+            </label>
+            <div class="dropdown">
+                <button class="link-btn" id="export-toggle"><i class="fa-solid fa-download"></i> ஏற்றுமதி <i class="fa-solid fa-chevron-down" style="font-size:0.7rem;"></i></button>
+                <div class="dropdown-menu" id="export-menu">
+                    <a href="/export?format=csv"><i class="fa-solid fa-file-csv"></i> CSV</a>
+                    <a href="/export?format=json"><i class="fa-solid fa-file-code"></i> JSON</a>
+                    <a href="/export?format=yaml"><i class="fa-solid fa-file-lines"></i> YAML</a>
                 </div>
             </div>
-        </header>
+            {% if role == 'admin' %}
+            <a class="link-btn" href="/admin"><i class="fa-solid fa-user-shield"></i> நிர்வாகம்</a>
+            {% endif %}
+            <div class="user-chip"><span class="code">{{ annotator_code }}</span> {{ full_name }}</div>
+            <a class="link-btn" href="/switch" title="பெயர் மாற்று"><i class="fa-solid fa-user-pen"></i> பெயர் மாற்று</a>
+        </div>
+    </header>
 
-        <!-- Main Content -->
-        <main class="main-content">
-        
-            <div class="top-nav-tabs">
-                <button class="nav-tab active" data-tab="tab-metadata">Tag Metadata</button>
-                <button class="nav-tab" data-tab="tab-motif">Motif Annotation</button>
-                <button class="nav-tab" data-tab="tab-emotion">Emotion Annotation</button>
+    <!-- ============================= LEFT: QUEUE ============================= -->
+    <aside class="panel-left">
+        <div class="queue-header">
+            <h2><i class="fa-solid fa-list-check"></i> பாடல் வரிசை</h2>
+            <div class="scan-actions">
+                <button class="btn primary block" id="load-folder-btn"><i class="fa-solid fa-folder-open"></i> கோப்புறை தேர்வு</button>
+                <button class="btn ghost block small" id="add-folder-btn"><i class="fa-solid fa-folder-plus"></i> மற்றொரு கோப்புறை</button>
+                <button class="btn ghost block small" id="add-file-btn"><i class="fa-solid fa-file-audio"></i> ஒரு கோப்பு சேர்</button>
+            </div>
+        </div>
+        <div class="progress-wrap">
+            <div class="progress-label"><span>முன்னேற்றம்</span> <span id="progress-count">0 / 0</span></div>
+            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        </div>
+        <div class="queue-list" id="queue-list">
+            <div class="queue-empty">கோப்புறையைத் தேர்ந்தெடுத்து தொடங்கவும்.</div>
+        </div>
+
+        <!-- hidden file inputs -->
+        <input type="file" id="folder-input" webkitdirectory directory multiple style="display:none;">
+        <input type="file" id="single-input" accept="audio/*" style="display:none;">
+    </aside>
+
+    <!-- ============================= CENTER: PLAYER ============================= -->
+    <main class="panel-center">
+        <section class="card">
+            <div class="now-playing">
+                <span class="song-badge" id="song-badge">—</span>
+                <span class="song-filename" id="song-filename">பாடல் தேர்வு செய்யப்படவில்லை</span>
+                <span class="song-artist" id="song-artist"></span>
             </div>
 
-            <!-- TAB 1: METADATA -->
-            <div id="tab-metadata" class="tab-pane active">
+            <div class="player-controls">
+                <button class="play-btn" id="play-btn" title="Space"><i class="fa-solid fa-play"></i></button>
+                <button class="skip-btn" id="back-btn" title="← 5s">-5</button>
+                <button class="skip-btn" id="fwd-btn" title="→ 5s">+5</button>
+                <div class="time-display"><span id="cur-time">00:00</span> <span class="sep">/</span> <span class="total" id="tot-time">00:00</span></div>
+                <div class="speed-group" id="speed-group">
+                    <button class="speed-btn" data-speed="0.5">0.5×</button>
+                    <button class="speed-btn" data-speed="0.75">0.75×</button>
+                    <button class="speed-btn active" data-speed="1">1×</button>
+                    <button class="speed-btn" data-speed="1.5">1.5×</button>
+                </div>
+            </div>
 
-            <!-- Player Section -->
-            <section class="player-section glass-panel">
-                <div class="audio-controls">
-                    <button id="play-btn" class="control-btn"><i class="fa-solid fa-play"></i></button>
-                    <div class="time-display">
-                        <span id="current-time">00:00</span> / <span id="total-time">00:00</span>
+            <div class="waveform-wrap" id="waveform">
+                <div class="wave-focus" id="wave-focus"></div>
+                <div class="wave-tags" id="wave-tags"></div>
+                <div class="waveform-placeholder" id="wave-placeholder">அலைவடிவம் இங்கே தோன்றும்</div>
+            </div>
+        </section>
+
+        <!-- MOTIF expander -->
+        <div class="expander" id="motif-expander">
+            <div class="expander-head" data-expander="motif-expander">
+                <i class="fa-solid fa-wave-square"></i> மோட்டிஃப் குறிப்பீடு
+                <i class="fa-solid fa-chevron-right chevron"></i>
+            </div>
+            <div class="expander-body">
+                <div class="player-controls" style="margin-bottom:0.5rem;">
+                    <button class="skip-btn" id="motif-play-pause-btn"><i class="fa-solid fa-play"></i></button>
+                    <div class="time-display"><span id="motif-current-time">00:00.0</span> <span class="sep">/</span> <span class="total" id="motif-total-time">00:00.0</span></div>
+                    <button class="btn ghost small" id="motif-zoom-in"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                    <button class="btn ghost small" id="motif-zoom-out"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                    <button class="btn success small" id="motif-add-region-btn" style="margin-left:auto;">பகுதி சேர்</button>
+                </div>
+                <p class="section-hint"><i class="fa-solid fa-circle-info"></i> மோட்டிஃப் = மீண்டும் வரும் தனித்துவமான இசைச் சொற்றொடர் / அசைவு. கீழே அதன் நேரப் பகுதியைக் குறித்து விவரம் எழுதவும்.</p>
+                <div class="wave-mini" id="motif-waveform"></div>
+                <div class="tagger">
+                    <span class="tagger-hint">பகுதியைக் குறிக்க தொடக்கம் & முடிவு நேரங்களை அமைக்கவும்:</span>
+                    <div class="tagger-controls">
+                        <button class="btn success small" id="motif-set-start-btn"><i class="fa-solid fa-play"></i> தொடக்கம்</button>
+                        <input type="text" class="mark-time" id="motif-tag-start" placeholder="00:00.00">
+                        <button class="btn danger small" id="motif-set-end-btn"><i class="fa-solid fa-stop"></i> முடிவு</button>
+                        <input type="text" class="mark-time" id="motif-tag-end" placeholder="00:00.00">
+                        <button class="btn primary small" id="motif-tag-region-btn"><i class="fa-solid fa-bookmark"></i> பகுதியைக் குறி</button>
+                    </div>
+                </div>
+                <table class="region-table">
+                    <thead><tr><th>#</th><th>▶</th><th>தொடக்கம்</th><th>முடிவு</th><th>மோட்டிஃப் விவரம்</th><th></th></tr></thead>
+                    <tbody id="motif-regions-table-body"><tr class="empty-row"><td colspan="6">பகுதிகள் இல்லை.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- EMOTION expander -->
+        <div class="expander" id="emotion-expander">
+            <div class="expander-head" data-expander="emotion-expander">
+                <i class="fa-solid fa-face-smile"></i> மெய்ப்பாடு குறிப்பீடு
+                <i class="fa-solid fa-chevron-right chevron"></i>
+            </div>
+            <div class="expander-body">
+                <div class="emotion-ref">
+                    <div><span class="emo-emoji">😄</span> <strong>நகை</strong> – Laughter / Joy</div>
+                    <div><span class="emo-emoji">😢</span> <strong>அழுகை</strong> – Crying / Sorrow</div>
+                    <div><span class="emo-emoji">😳</span> <strong>இளிவரல்</strong> – Shame</div>
+                    <div><span class="emo-emoji">😲</span> <strong>மருட்கை</strong> – Wonder</div>
+                    <div><span class="emo-emoji">😨</span> <strong>அச்சம்</strong> – Fear</div>
+                    <div><span class="emo-emoji">😌</span> <strong>பெருமிதம்</strong> – Pride</div>
+                    <div><span class="emo-emoji">😠</span> <strong>வெகுளி</strong> – Anger</div>
+                    <div><span class="emo-emoji">😊</span> <strong>உவகை</strong> – Happiness</div>
+                </div>
+                <div class="player-controls" style="margin-bottom:0.5rem;">
+                    <button class="skip-btn" id="emotion-play-pause-btn"><i class="fa-solid fa-play"></i></button>
+                    <div class="time-display"><span id="emotion-current-time">00:00.0</span> <span class="sep">/</span> <span class="total" id="emotion-total-time">00:00.0</span></div>
+                    <button class="btn ghost small" id="emotion-zoom-in"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
+                    <button class="btn ghost small" id="emotion-zoom-out"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
+                    <button class="btn success small" id="emotion-add-region-btn" style="margin-left:auto;">பகுதி சேர்</button>
+                </div>
+                <div class="wave-mini" id="emotion-waveform"></div>
+                <div class="tagger">
+                    <span class="tagger-hint">பகுதியைக் குறிக்க தொடக்கம் & முடிவு நேரங்களை அமைக்கவும்:</span>
+                    <div class="tagger-controls">
+                        <button class="btn success small" id="emotion-set-start-btn"><i class="fa-solid fa-play"></i> தொடக்கம்</button>
+                        <input type="text" class="mark-time" id="emotion-tag-start" placeholder="00:00.00">
+                        <button class="btn danger small" id="emotion-set-end-btn"><i class="fa-solid fa-stop"></i> முடிவு</button>
+                        <input type="text" class="mark-time" id="emotion-tag-end" placeholder="00:00.00">
+                        <button class="btn primary small" id="emotion-tag-region-btn"><i class="fa-solid fa-bookmark"></i> பகுதியைக் குறி</button>
+                    </div>
+                </div>
+                <table class="region-table">
+                    <thead><tr><th>#</th><th>▶</th><th>தொடக்கம்</th><th>முடிவு</th><th>முதன்மை</th><th>2-ஆம்</th><th>3-ஆம்</th><th></th></tr></thead>
+                    <tbody id="emotion-regions-table-body"><tr class="empty-row"><td colspan="8">பகுதிகள் இல்லை.</td></tr></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- ============================= RIGHT: FORM ============================= -->
+    <aside class="panel-right">
+        <div class="form-header">
+            <div>
+                <div class="fh-title">தற்போதைய பாடல்</div>
+                <div class="fh-id" id="form-song-id">—</div>
+            </div>
+            <div class="timer-chip"><i class="fa-regular fa-clock"></i> <span id="timer">00:00</span></div>
+        </div>
+
+        <div class="form-body">
+            <!-- SECTION 1: BASIC INFO -->
+            <div class="form-section">
+                <div class="section-title"><i class="fa-solid fa-circle-info"></i> அடிப்படை தகவல்</div>
+                <div class="field">
+                    <label>பாடல் பெயர் <span class="req">*</span></label>
+                    <input type="text" class="input" id="song_name" placeholder="பாடல் பெயர்">
+                </div>
+                <div class="field-row">
+                    <div class="field"><label>இயற்றியவர்</label><input type="text" class="input" id="composer" placeholder="இசையமைப்பாளர்"></div>
+                    <div class="field"><label>பாடியவர்</label><input type="text" class="input" id="singer" placeholder="பாடியவர்"></div>
+                </div>
+            </div>
+
+            <!-- SECTION 2: CLASSIFICATION -->
+            <div class="form-section">
+                <div class="section-title"><i class="fa-solid fa-tags"></i> இசை வகைப்பாடு</div>
+
+                <div class="field">
+                    <label>வகை (Tag) <span class="req">*</span></label>
+                    <div class="tag-choice" id="song-tag-choice">
+                        <label><input type="radio" name="song_tag" value="PANN"><span>PANN</span></label>
+                        <label><input type="radio" name="song_tag" value="CARN"><span>CARN</span></label>
                     </div>
                 </div>
 
-                <div class="timeline-container">
-                    <div class="timeline" id="timeline">
-                        <div class="progress" id="progress"></div>
-                        <!-- Start and End markers will be injected here via JS -->
-                        <div class="marker start-marker" id="start-marker" style="display: none;"></div>
-                        <div class="marker end-marker" id="end-marker" style="display: none;"></div>
-                    </div>
-                    <div class="timeline-ticks">
-                        <span>00:00</span>
-                        <span>00:20</span>
-                        <span>00:40</span>
-                        <span>...</span>
-                    </div>
+                <div class="field">
+                    <label>ராகம் <span class="req">*</span></label>
+                    <select id="ragam" class="input">
+                        <option value="">ராகம் தேர்வு செய்</option>
+                        <option value="Kanakangi">கனகாங்கி</option>
+                        <option value="Ratnangi">ரத்னாங்கி</option>
+                        <option value="Ganamurti">கனமூர்த்தி</option>
+                        <option value="Vanaspati">வனஸ்பதி</option>
+                        <option value="Manavati">மனவதி</option>
+                        <option value="Tanarupi">தனரூபி</option>
+                        <option value="Senavati">செனாவதி</option>
+                        <option value="Hanumatodi">ஹனுமதோதி</option>
+                        <option value="Dhenuka">தேனுகா</option>
+                        <option value="Natakapriya">நாடகப்ரியா</option>
+                        <option value="Kokilapriya">கோகிலப்ரியா</option>
+                        <option value="Rupavati">ரூபவதி</option>
+                        <option value="Gayakapriya">காயகப்ரியா</option>
+                        <option value="Vakulabharanam">வகுளாபரணம்</option>
+                        <option value="Mayamalavagowla">மயமாலவகெளளா</option>
+                        <option value="Chakravakam">சக்ரவாகம்</option>
+                        <option value="Suryakantam">சூர்யகாந்தம்</option>
+                        <option value="Hatakambari">ஹடகம்பரி</option>
+                        <option value="Jhankaradhvani">ஜங்காரத்வனி</option>
+                        <option value="Natabhairavi">நாடபைரவி</option>
+                        <option value="Kiravani">கீரவாணி</option>
+                        <option value="Kharaharapriya">கரஹரப்ரியா</option>
+                        <option value="Gourimanohari">கெளரிமனோஹரி</option>
+                        <option value="Varunapriya">வருணப்ரியா</option>
+                        <option value="Mararanjani">மரரஞ்சனி</option>
+                        <option value="Charukesi">சருகேசி</option>
+                        <option value="Sarasangi">சரசாங்கி</option>
+                        <option value="Harikambhoji">ஹரிகம்போஜி</option>
+                        <option value="Dheerasankarabharanam">தீரசங்கராபரணம்</option>
+                        <option value="Naganandini">நாகநந்தினி</option>
+                        <option value="Yagapriya">யாகப்ரியா</option>
+                        <option value="Ragavardhini">ராகவர்த்தினி</option>
+                        <option value="Gangeyabhushani">கங்கேயபுஷணி</option>
+                        <option value="Vagadheeswari">வகதீஸ்வரி</option>
+                        <option value="Shulini">சூலினி</option>
+                        <option value="Chalanata">சாலநாடா</option>
+                        <option value="Salagam">சாலகம்</option>
+                        <option value="Jalarnavam">ஜலார்ணவம்</option>
+                        <option value="Jhalavarali">ஜாலவராளி</option>
+                        <option value="Navaneetam">நவநீதம்</option>
+                        <option value="Pavani">பவானி</option>
+                        <option value="Raghupriya">ரகுப்ரியா</option>
+                        <option value="Gavambodhi">கவம்போதி</option>
+                        <option value="Bhavapriya">பவப்ரியா</option>
+                        <option value="Subhapantuvarali">சுபபந்துவராளி</option>
+                        <option value="Shadvidamargini">ஷட்விதமார்கினி</option>
+                        <option value="Suvarnangi">சுவர்ணாங்கி</option>
+                        <option value="Divyamani">திவ்யமணி</option>
+                        <option value="Dhavalambari">தவலாம்பரி</option>
+                        <option value="Namanarayani">நமநாராயணி</option>
+                        <option value="Kamavardhini">கமவர்த்தினி</option>
+                        <option value="Ramapriya">ராமப்ரியா</option>
+                        <option value="Gamanashrama">கமனாஸ்ரமா</option>
+                        <option value="Vishwambhari">விஸ்வம்பரி</option>
+                        <option value="Shamalangi">சமலாங்கி</option>
+                        <option value="Shanmukhapriya">ஷண்முகப்ரியா</option>
+                        <option value="Simhendramadhyamam">சிம்ஹேந்திரமத்யமம்</option>
+                        <option value="Hemavati">ஹேமவதி</option>
+                        <option value="Dharmavati">தர்மவதி</option>
+                        <option value="Neetimati">நீதிமதி</option>
+                        <option value="Kantamani">காந்தமணி</option>
+                        <option value="Rishabhapriya">ரிஷபப்ரியா</option>
+                        <option value="Latangi">லதாங்கி</option>
+                        <option value="Vachaspati">வாசஸ்பதி</option>
+                        <option value="Mechakalyani">மேசகல்யாணி</option>
+                        <option value="Chitrambari">சித்ராம்பரி</option>
+                        <option value="Sucharitra">சுசரித்ரா</option>
+                        <option value="Jyotisvarupini">ஜ்யோதிஸ்வரூபிணி</option>
+                        <option value="Dhatuvardhini">தாதுவர்த்தினி</option>
+                        <option value="Nasikabhusani">நாசிகபுஷணி</option>
+                        <option value="Kosalam">கோசலம்</option>
+                        <option value="Rasikapriya">ரசிகப்ரியா</option>
+                        <option value="Other">மற்றவை</option>
+                    </select>
+                    <input type="text" id="ragam-other" class="input other-input" placeholder="குறிப்பிடவும்..." style="display:none;">
                 </div>
 
-                <div class="capture-controls">
-                    <div class="capture-box start-box">
-                        <button id="set-start-btn" class="action-btn success">தொடக்கம் அமை</button>
-                        <input type="text" id="start-input" readonly placeholder="00:00">
-                    </div>
-                    <div class="capture-box end-box">
-                        <button id="set-end-btn" class="action-btn danger">முடிவு அமை</button>
-                        <input type="text" id="end-input" readonly placeholder="00:00">
-                    </div>
+                <div class="field">
+                    <label>தாளம் <span class="req">*</span></label>
+                    <select id="thalam" class="input">
+                        <option value="">தாளம் தேர்வு செய்</option>
+                        <option value="Adi">ஆதி</option>
+                        <option value="Rupakam">ரூபகம்</option>
+                        <option value="Dhruva">துருவ</option>
+                        <option value="Matya">மட்ய</option>
+                        <option value="Rupaka">ரூபக</option>
+                        <option value="Jhampa">ஜம்பை</option>
+                        <option value="Triputa">திரிபுடை</option>
+                        <option value="Ata">அட</option>
+                        <option value="Eka">ஏக</option>
+                        <option value="Mishra (7 beats)">மிஸ்ர சாப்பு</option>
+                        <option value="Khanda (5)">கண்ட சாப்பு</option>
+                        <option value="Tisra (3)">திஸ்ர சாப்பு</option>
+                        <option value="Sankeerna (9)">சங்கீர்ண சாப்பு</option>
+                        <option value="Other">மற்றவை</option>
+                    </select>
+                    <input type="text" id="thalam-other" class="input other-input" placeholder="குறிப்பிடவும்..." style="display:none;">
                 </div>
-            </section>
 
-            <!-- Annotation Form -->
-            <section class="annotation-section glass-panel blue-tint">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                    <h2 style="margin: 0;"><i class="fa-solid fa-tags"></i> குறிச்சொல் மெட்டா டேட்டா</h2>
-                    <div class="toggle-container">
-                        <label for="tamil-toggle" style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text-primary); font-weight: 500;">
-                            <input type="checkbox" id="tamil-toggle" checked style="width: 18px; height: 18px;">
-                            தமிழ் தட்டச்சு (Ctrl+G)
-                        </label>
-                    </div>
+                <div class="field">
+                    <label>பண்</label>
+                    <select id="pann" class="input">
+                        <option value="">பண் தேர்வு செய்</option>
+                        <option value="Puranirmai">புரணிர்மை</option>
+                        <option value="Nattapadai">நட்டபடை</option>
+                        <option value="Nattaragam">நட்டராகம்</option>
+                        <option value="Thakkesi">தக்கேசி</option>
+                        <option value="Thakkaragam">தக்கராகம்</option>
+                        <option value="Pazhanthakkaragam">பழந்தக்கராகம்</option>
+                        <option value="Pazhampanjuram">பழம்பஞ்சுரம்</option>
+                        <option value="Kantharam">காந்தாரம்</option>
+                        <option value="Kantharapanjamam">காந்தாரபஞ்சமம்</option>
+                        <option value="Panjamam">பஞ்சமம்</option>
+                        <option value="Kurinji">குறிஞ்சி</option>
+                        <option value="Anthalikkurinji">அந்தாளிக்குறிஞ்சி</option>
+                        <option value="Megaragakkurinji">மேகராகக்குறிஞ்சி</option>
+                        <option value="Kolli">கொல்லி</option>
+                        <option value="Kollikkauvanam">கொல்லிக்கௌவாணம்</option>
+                        <option value="Kausikam">கௌசிகம்</option>
+                        <option value="Sathari">சதாரி</option>
+                        <option value="Inthalam">இந்தளம்</option>
+                        <option value="Sevvazhi">சேவ்வாழி</option>
+                        <option value="Sempaalai">செம்பாலை</option>
+                        <option value="Padumalaippaalai">படுமலைப்பாலை</option>
+                        <option value="Sevvazhippaalai">செவ்வழிப்பாலை</option>
+                        <option value="Arumpaalai">அரும்பாலை</option>
+                        <option value="Kodippaalai">கோடிப்பாலை</option>
+                        <option value="Vilarippaalai">விளரிப்பாலை</option>
+                        <option value="Mersempaalai">மேற்செம்பாலை</option>
+                        <option value="Kambodhi">காம்போதி</option>
+                        <option value="Narayani">நாராயணி</option>
+                        <option value="Varali">வராளி</option>
+                        <option value="Bhairavam">பைரவம்</option>
+                        <option value="Malahari">மலஹரி</option>
+                        <option value="Bauli">பௌளி</option>
+                        <option value="Kambeeranattai">கம்பீரநாட்டை</option>
+                        <option value="Nattanarayani">நட்டநாராயணி</option>
+                        <option value="Devaganthari">தேவகாந்தாரி</option>
+                        <option value="Surutti">சுருட்டி</option>
+                        <option value="Saveri">சாவேரி</option>
+                        <option value="Arabhi">ஆரபி</option>
+                        <option value="Sankarabharanam">சங்கராபரணம்</option>
+                        <option value="Kharaharapriya">கரஹரப்ரியா</option>
+                        <option value="Harikambhoji">ஹரிகாம்போஜி</option>
+                        <option value="Kalyani">கல்யாணி</option>
+                        <option value="Thodi">தோடி</option>
+                        <option value="Natabhairavi">நடபைரவீ</option>
+                        <option value="Kedaragaula">கேதாரகௌள</option>
+                        <option value="Yadukulakambhoji">யதுகுலகாம்போஜி</option>
+                        <option value="Neelambari">நீலாம்பரி</option>
+                        <option value="Madhyamavati">மத்யமாவதி</option>
+                        <option value="Sri">ஸ்ரீ</option>
+                        <option value="Kameeravarali">காம்பீரவராளி</option>
+                        <option value="Pantuvarali">பந்துவராளி</option>
+                        <option value="Subhapantuvarali">சுபபந்துவராளி</option>
+                        <option value="Gauri">கௌரி</option>
+                        <option value="Kamavardhini">காமவர்த்தினி</option>
+                        <option value="Hemavati">ஹேமாவதி</option>
+                        <option value="Simhendramadhyamam">சிம்ஹேந்திரமத்யமம்</option>
+                        <option value="Shanmukhapriya">ஷண்முகப்ரியா</option>
+                        <option value="Dharmavati">தர்மாவதி</option>
+                        <option value="Neetimati">நீதிமதி</option>
+                        <option value="Latangi">லதாங்கி</option>
+                        <option value="Vachaspati">வாசஸ்பதி</option>
+                        <option value="Chitrambari">சித்ராம்பரி</option>
+                        <option value="Rasikapriya">ரசிகப்ரியா</option>
+                        <option value="Kiravani">கீரவாணி</option>
+                        <option value="Charukesi">சாருகேசி</option>
+                        <option value="Mararanjani">மாரரஞ்சனி</option>
+                        <option value="Suryakantam">சூர்யகாந்தம்</option>
+                        <option value="Chakravakam">சக்கரவாகம்</option>
+                        <option value="Mayamalavagaula">மாயாமாளவகௌள</option>
+                        <option value="Vakulabharanam">வகுலாபரணம்</option>
+                        <option value="Gayakapriya">காயகப்ரியா</option>
+                        <option value="Dhenuka">தேனுகா</option>
+                        <option value="Natakapriya">நாடகப்ரியா</option>
+                        <option value="Kokilapriya">கோகிலப்ரியா</option>
+                        <option value="Rupavati">ரூபாவதி</option>
+                        <option value="Senavati">சேனாவதி</option>
+                        <option value="Hanumatodi">ஹனுமத்தோடி</option>
+                        <option value="Gangeyabhushani">காங்கேயபூஷணி</option>
+                        <option value="Vagadheeswari">வாகதீஸ்வரி</option>
+                        <option value="Shulini">சூலினி</option>
+                        <option value="Chalanata">சலநாட்டை</option>
+                        <option value="Jalarnavam">ஜலார்ணவம்</option>
+                        <option value="Jhalavarali">ஜாலவராளி</option>
+                        <option value="Navaneetam">நவநீதம்</option>
+                        <option value="Pavani">பாவனி</option>
+                        <option value="Raghupriya">ரகுப்ரியா</option>
+                        <option value="Gavambodhi">கவாம்போதி</option>
+                        <option value="Bhavapriya">பவப்ரியா</option>
+                        <option value="Suvarnangi">சுவர்ணாங்கி</option>
+                        <option value="Divyamani">திவ்யமணி</option>
+                        <option value="Dhavalambari">தவளாம்பரி</option>
+                        <option value="Namanarayani">நாமநாராயணி</option>
+                        <option value="Ramapriya">ராமப்ரியா</option>
+                        <option value="Gamanashramam">கமனாஸ்ரமம்</option>
+                        <option value="Vishwambari">விஸ்வம்பரி</option>
+                        <option value="Shyamalangi">ஷ்யாமளாங்கி</option>
+                        <option value="Kantamani">காந்தாமணி</option>
+                        <option value="Rishabhapriya">ரிஷபப்ரியா</option>
+                        <option value="Mechakalyani">மேசகல்யாணி</option>
+                        <option value="Sucharitra">சுசரித்ரா</option>
+                        <option value="Jyotishvarupini">ஜ்யோதிர்ஸ்வரூபிணி</option>
+                        <option value="Dhatuvardhini">தாதுவர்த்தினி</option>
+                        <option value="Nasikabhushani">நாசிகாபூஷணி</option>
+                        <option value="Kosalam">கோசலம்</option>
+                        <option value="Other">மற்றவை</option>
+                    </select>
+                    <input type="text" id="pann-other" class="input other-input" placeholder="குறிப்பிடவும்..." style="display:none;">
                 </div>
-                <div class="form-grid">
-                    <div class="input-group">
-                        <label>பெயர் <span style="color: red;">*</span></label>
-                        <input type="text" id="name" class="styled-input" placeholder="பெயரை உள்ளீடு செய்">
-                    </div>
 
-                    <div class="input-group">
-                        <label>தாளம் <span style="color: red;">*</span></label>
-                        <select id="thalam" class="styled-input">
-                            <option value="">தாளம் தேர்வு செய்</option>
-                            <option value="Adi">ஆதி</option>
-                            <option value="Rupakam">ரூபகம்</option>
-                            <option value="Dhruva">துருவ</option>
-                            <option value="Matya">மட்ய</option>
-                            <option value="Rupaka">ரூபக</option>
-                            <option value="Jhampa">ஜம்பை</option>
-                            <option value="Triputa">திரிபுடை</option>
-                            <option value="Ata">அட</option>
-                            <option value="Eka">ஏக</option>
-                            <option value="Mishra (7 beats)">மிஸ்ர சாப்பு</option>
-                            <option value="Khanda (5)">கண்ட சாப்பு</option>
-                            <option value="Tisra (3)">திஸ்ர சாப்பு</option>
-                            <option value="Sankeerna (9)">சங்கீர்ண சாப்பு</option>
-                            <option value="Other">மற்றவை</option>
-                        </select>
-                        <input type="text" id="thalam-other" class="styled-input other-input"
-                            placeholder="குறிப்பிடவும்..." style="display: none; margin-top: 5px;">
-                    </div>
-
-                    <div class="input-group">
-                        <label>காலம்</label>
-                        <input type="text" id="kalam" class="styled-input" placeholder="காலம் உள்ளீடு செய்">
-                    </div>
-
-                    <div class="input-group">
-                        <label>ராகம் <span style="color: red;">*</span></label>
-                        <select id="ragam" class="styled-input">
-                            <option value="">ராகம் தேர்வு செய்</option>
-                            <option value="Kanakangi">கனகாங்கி</option>
-                            <option value="Ratnangi">ரத்னாங்கி</option>
-                            <option value="Ganamurti">கனமூர்த்தி</option>
-                            <option value="Vanaspati">வனஸ்பதி</option>
-                            <option value="Manavati">மனவதி</option>
-                            <option value="Tanarupi">தனரூபி</option>
-                            <option value="Senavati">செனாவதி</option>
-                            <option value="Hanumatodi">ஹனுமதோதி</option>
-                            <option value="Dhenuka">தேனுகா</option>
-                            <option value="Natakapriya">நாடகப்ரியா</option>
-                            <option value="Kokilapriya">கோகிலப்ரியா</option>
-                            <option value="Rupavati">ரூபவதி</option>
-                            <option value="Gayakapriya">காயகப்ரியா</option>
-                            <option value="Vakulabharanam">வகுளாபரணம்</option>
-                            <option value="Mayamalavagowla">மயமாலவகெளளா</option>
-                            <option value="Chakravakam">சக்ரவாகம்</option>
-                            <option value="Suryakantam">சூர்யகாந்தம்</option>
-                            <option value="Hatakambari">ஹடகம்பரி</option>
-                            <option value="Jhankaradhvani">ஜங்காரத்வனி</option>
-                            <option value="Natabhairavi">நாடபைரவி</option>
-                            <option value="Kiravani">கீரவாணி</option>
-                            <option value="Kharaharapriya">கரஹரப்ரியா</option>
-                            <option value="Gourimanohari">கெளரிமனோஹரி</option>
-                            <option value="Varunapriya">வருணப்ரியா</option>
-                            <option value="Mararanjani">மரரஞ்சனி</option>
-                            <option value="Charukesi">சருகேசி</option>
-                            <option value="Sarasangi">சரசாங்கி</option>
-                            <option value="Harikambhoji">ஹரிகம்போஜி</option>
-                            <option value="Dheerasankarabharanam">தீரசங்கராபரணம்</option>
-                            <option value="Naganandini">நாகநந்தினி</option>
-                            <option value="Yagapriya">யாகப்ரியா</option>
-                            <option value="Ragavardhini">ராகவர்த்தினி</option>
-                            <option value="Gangeyabhushani">கங்கேயபுஷணி</option>
-                            <option value="Vagadheeswari">வகதீஸ்வரி</option>
-                            <option value="Shulini">சூலினி</option>
-                            <option value="Chalanata">சாலநாடா</option>
-                            <option value="Salagam">சாலகம்</option>
-                            <option value="Jalarnavam">ஜலார்ணவம்</option>
-                            <option value="Jhalavarali">ஜாலவராளி</option>
-                            <option value="Navaneetam">நவநீதம்</option>
-                            <option value="Pavani">பவானி</option>
-                            <option value="Raghupriya">ரகுப்ரியா</option>
-                            <option value="Gavambodhi">கவம்போதி</option>
-                            <option value="Bhavapriya">பவப்ரியா</option>
-                            <option value="Subhapantuvarali">சுபபந்துவராளி</option>
-                            <option value="Shadvidamargini">ஷட்விதமார்கினி</option>
-                            <option value="Suvarnangi">சுவர்ணாங்கி</option>
-                            <option value="Divyamani">திவ்யமணி</option>
-                            <option value="Dhavalambari">தவலாம்பரி</option>
-                            <option value="Namanarayani">நமநாராயணி</option>
-                            <option value="Kamavardhini">கமவர்த்தினி</option>
-                            <option value="Ramapriya">ராமப்ரியா</option>
-                            <option value="Gamanashrama">கமனாஸ்ரமா</option>
-                            <option value="Vishwambhari">விஸ்வம்பரி</option>
-                            <option value="Shamalangi">சமலாங்கி</option>
-                            <option value="Shanmukhapriya">ஷண்முகப்ரியா</option>
-                            <option value="Simhendramadhyamam">சிம்ஹேந்திரமத்யமம்</option>
-                            <option value="Hemavati">ஹேமவதி</option>
-                            <option value="Dharmavati">தர்மவதி</option>
-                            <option value="Neetimati">நீதிமதி</option>
-                            <option value="Kantamani">காந்தமணி</option>
-                            <option value="Rishabhapriya">ரிஷபப்ரியா</option>
-                            <option value="Latangi">லதாங்கி</option>
-                            <option value="Vachaspati">வாசஸ்பதி</option>
-                            <option value="Mechakalyani">மேசகல்யாணி</option>
-                            <option value="Chitrambari">சித்ராம்பரி</option>
-                            <option value="Sucharitra">சுசரித்ரா</option>
-                            <option value="Jyotisvarupini">ஜ்யோதிஸ்வரூபிணி</option>
-                            <option value="Dhatuvardhini">தாதுவர்த்தினி</option>
-                            <option value="Nasikabhusani">நாசிகபுஷணி</option>
-                            <option value="Kosalam">கோசலம்</option>
-                            <option value="Rasikapriya">ரசிகப்ரியா</option>
-                            <option value="Other">மற்றவை</option>
-                        </select>
-                        <input type="text" id="ragam-other" class="styled-input other-input"
-                            placeholder="குறிப்பிடவும்..." style="display: none; margin-top: 5px;">
-                    </div>
-
-                    <div class="input-group">
+                <div class="field-row">
+                    <div class="field">
                         <label>மொழி</label>
-                        <select id="mozhi" class="styled-input">
-                            <option value="">மொழி தேர்வு செய்</option>
+                        <select id="mozhi" class="input">
+                            <option value="">மொழி தேர்வு</option>
                             <option value="tamil">தமிழ்</option>
                             <option value="telugu">தெலுங்கு</option>
                             <option value="kannada">கன்னடம்</option>
@@ -227,161 +432,12 @@
                             <option value="sanskrit">சமஸ்கிருதம்</option>
                             <option value="Other">மற்றவை</option>
                         </select>
-                        <input type="text" id="mozhi-other" class="styled-input other-input"
-                            placeholder="குறிப்பிடவும்..." style="display: none; margin-top: 5px;">
+                        <input type="text" id="mozhi-other" class="input other-input" placeholder="குறிப்பிடவும்..." style="display:none;">
                     </div>
-
-                    <div class="input-group">
-                        <label>பண்</label>
-                        <select id="pann" class="styled-input">
-                            <option value="">பண் தேர்வு செய்</option>
-                            <option value="Puranirmai">புரணிர்மை</option>
-                            <option value="Nattapadai">நட்டபடை</option>
-                            <option value="Nattaragam">நட்டராகம்</option>
-                            <option value="Thakkesi">தக்கேசி</option>
-                            <option value="Thakkaragam">தக்கராகம்</option>
-                            <option value="Pazhanthakkaragam">பழந்தக்கராகம்</option>
-                            <option value="Pazhampanjuram">பழம்பஞ்சுரம்</option>
-                            <option value="Kantharam">காந்தாரம்</option>
-                            <option value="Kantharapanjamam">காந்தாரபஞ்சமம்</option>
-                            <option value="Panjamam">பஞ்சமம்</option>
-                            <option value="Kurinji">குறிஞ்சி</option>
-                            <option value="Anthalikkurinji">அந்தாளிக்குறிஞ்சி</option>
-                            <option value="Megaragakkurinji">மேகராகக்குறிஞ்சி</option>
-                            <option value="Kolli">கொல்லி</option>
-                            <option value="Kollikkauvanam">கொல்லிக்கௌவாணம்</option>
-                            <option value="Kausikam">கௌசிகம்</option>
-                            <option value="Sathari">சதாரி</option>
-                            <option value="Inthalam">இந்தளம்</option>
-                            <option value="Sevvazhi">சேவ்வாழி</option>
-                            <option value="Sempaalai">செம்பாலை</option>
-                            <option value="Padumalaippaalai">படுமலைப்பாலை</option>
-                            <option value="Sevvazhippaalai">செவ்வழிப்பாலை</option>
-                            <option value="Arumpaalai">அரும்பாலை</option>
-                            <option value="Kodippaalai">கோடிப்பாலை</option>
-                            <option value="Vilarippaalai">விளரிப்பாலை</option>
-                            <option value="Mersempaalai">மேற்செம்பாலை</option>
-                            <option value="Kambodhi">காம்போதி</option>
-                            <option value="Narayani">நாராயணி</option>
-                            <option value="Varali">வராளி</option>
-                            <option value="Bhairavam">பைரவம்</option>
-                            <option value="Malahari">மலஹரி</option>
-                            <option value="Bauli">பௌளி</option>
-                            <option value="Kambeeranattai">கம்பீரநாட்டை</option>
-                            <option value="Nattanarayani">நட்டநாராயணி</option>
-                            <option value="Devaganthari">தேவகாந்தாரி</option>
-                            <option value="Surutti">சுருட்டி</option>
-                            <option value="Saveri">சாவேரி</option>
-                            <option value="Arabhi">ஆரபி</option>
-                            <option value="Sankarabharanam">சங்கராபரணம்</option>
-                            <option value="Kharaharapriya">கரஹரப்ரியா</option>
-                            <option value="Harikambhoji">ஹரிகாம்போஜி</option>
-                            <option value="Kalyani">கல்யாணி</option>
-                            <option value="Thodi">தோடி</option>
-                            <option value="Natabhairavi">நடபைரவீ</option>
-                            <option value="Kedaragaula">கேதாரகௌள</option>
-                            <option value="Yadukulakambhoji">யதுகுலகாம்போஜி</option>
-                            <option value="Neelambari">நீலாம்பரி</option>
-                            <option value="Madhyamavati">மத்யமாவதி</option>
-                            <option value="Sri">ஸ்ரீ</option>
-                            <option value="Kameeravarali">காம்பீரவராளி</option>
-                            <option value="Pantuvarali">பந்துவராளி</option>
-                            <option value="Subhapantuvarali">சுபபந்துவராளி</option>
-                            <option value="Gauri">கௌரி</option>
-                            <option value="Kamavardhini">காமவர்த்தினி</option>
-                            <option value="Hemavati">ஹேமாவதி</option>
-                            <option value="Simhendramadhyamam">சிம்ஹேந்திரமத்யமம்</option>
-                            <option value="Shanmukhapriya">ஷண்முகப்ரியா</option>
-                            <option value="Dharmavati">தர்மாவதி</option>
-                            <option value="Neetimati">நீதிமதி</option>
-                            <option value="Latangi">லதாங்கி</option>
-                            <option value="Vachaspati">வாசஸ்பதி</option>
-                            <option value="Chitrambari">சித்ராம்பரி</option>
-                            <option value="Rasikapriya">ரசிகப்ரியா</option>
-                            <option value="Kiravani">கீரவாணி</option>
-                            <option value="Charukesi">சாருகேசி</option>
-                            <option value="Mararanjani">மாரரஞ்சனி</option>
-                            <option value="Suryakantam">சூர்யகாந்தம்</option>
-                            <option value="Chakravakam">சக்கரவாகம்</option>
-                            <option value="Mayamalavagaula">மாயாமாளவகௌள</option>
-                            <option value="Vakulabharanam">வகுலாபரணம்</option>
-                            <option value="Gayakapriya">காயகப்ரியா</option>
-                            <option value="Dhenuka">தேனுகா</option>
-                            <option value="Natakapriya">நாடகப்ரியா</option>
-                            <option value="Kokilapriya">கோகிலப்ரியா</option>
-                            <option value="Rupavati">ரூபாவதி</option>
-                            <option value="Senavati">சேனாவதி</option>
-                            <option value="Hanumatodi">ஹனுமத்தோடி</option>
-                            <option value="Gangeyabhushani">காங்கேயபூஷணி</option>
-                            <option value="Vagadheeswari">வாகதீஸ்வரி</option>
-                            <option value="Shulini">சூலினி</option>
-                            <option value="Chalanata">சலநாட்டை</option>
-                            <option value="Jalarnavam">ஜலார்ணவம்</option>
-                            <option value="Jhalavarali">ஜாலவராளி</option>
-                            <option value="Navaneetam">நவநீதம்</option>
-                            <option value="Pavani">பாவனி</option>
-                            <option value="Raghupriya">ரகுப்ரியா</option>
-                            <option value="Gavambodhi">கவாம்போதி</option>
-                            <option value="Bhavapriya">பவப்ரியா</option>
-                            <option value="Suvarnangi">சுவர்ணாங்கி</option>
-                            <option value="Divyamani">திவ்யமணி</option>
-                            <option value="Dhavalambari">தவளாம்பரி</option>
-                            <option value="Namanarayani">நாமநாராயணி</option>
-                            <option value="Ramapriya">ராமப்ரியா</option>
-                            <option value="Gamanashramam">கமனாஸ்ரமம்</option>
-                            <option value="Vishwambari">விஸ்வம்பரி</option>
-                            <option value="Shyamalangi">ஷ்யாமளாங்கி</option>
-                            <option value="Kantamani">காந்தாமணி</option>
-                            <option value="Rishabhapriya">ரிஷபப்ரியா</option>
-                            <option value="Mechakalyani">மேசகல்யாணி</option>
-                            <option value="Sucharitra">சுசரித்ரா</option>
-                            <option value="Jyotishvarupini">ஜ்யோதிர்ஸ்வரூபிணி</option>
-                            <option value="Dhatuvardhini">தாதுவர்த்தினி</option>
-                            <option value="Nasikabhushani">நாசிகாபூஷணி</option>
-                            <option value="Kosalam">கோசலம்</option>
-                            <option value="Other">மற்றவை</option>
-                        </select>
-                        <input type="text" id="pann-other" class="styled-input other-input"
-                            placeholder="குறிப்பிடவும்..." style="display: none; margin-top: 5px;">
-                    </div>
-
-                    <div class="input-group">
-                        <label>கருவிகள்</label>
-                        <div class="checkbox-group styled-input" id="instruments-container"
-                            style="max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; padding: 0.5rem; background: var(--input-bg); border: 1px solid var(--input-border); border-radius: var(--radius-sm);">
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" value="குரல்"> குரல்</label>
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" value="வயலின்"> வயலின்</label>
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" value="மிருதங்கம்"> மிருதங்கம்</label>
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" value="வீணை"> வீணை</label>
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" value="புல்லாங்குழல்"> புல்லாங்குழல்</label>
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" value="நாதஸ்வரம்"> நாதஸ்வரம்</label>
-                            <label
-                                style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; color: var(--text-primary); font-weight: normal;"><input
-                                    type="checkbox" name="instrument" id="instrument-other-cb" value="Other">
-                                மற்றவை</label>
-                        </div>
-                        <input type="text" id="instruments-other" class="styled-input other-input"
-                            placeholder="குறிப்பிடவும்..." style="display: none; margin-top: 5px;">
-                    </div>
-
-
-
-                    <div class="input-group">
+                    <div class="field">
                         <label>பாடல் வகை</label>
-                        <select id="song-type" class="styled-input">
-                            <option value="">பாடல் வகை தேர்வு செய்</option>
+                        <select id="song_type" class="input">
+                            <option value="">வகை தேர்வு</option>
                             <option value="Thiruppugazh">திருப்புகழ்</option>
                             <option value="Devaram">தேவாரம்</option>
                             <option value="Nalayira Divya Prabandham">நாலாயிர திவ்வியப் பிரபந்தம்</option>
@@ -397,319 +453,172 @@
                             <option value="Pallavi (Niraval/Kalpanaswaram)">பல்லவி (நிரவல்/கல்பனாஸ்வரம்)</option>
                             <option value="Other">மற்றவை</option>
                         </select>
-                        <input type="text" id="song-type-other" class="styled-input other-input"
-                            placeholder="குறிப்பிடவும்..." style="display: none; margin-top: 5px;">
-                    </div>
-
-                    <div class="input-group">
-                        <label>ஆலாபனை</label>
-                        <input type="text" id="alapana-type" class="styled-input" placeholder="ஆலாபனை உள்ளீடு செய்">
-                        <div class="time-capture-btn-group">
-                            <button type="button" class="action-btn secondary mark-time-btn"
-                                data-target="alapana-type-start" title="Set Start Time">S</button>
-                            <input type="text" id="alapana-type-start" class="styled-input time-input"
-                                placeholder="Start" readonly>
-                            <button type="button" class="action-btn secondary mark-time-btn"
-                                data-target="alapana-type-end" title="Set End Time">E</button>
-                            <input type="text" id="alapana-type-end" class="styled-input time-input" placeholder="End"
-                                readonly>
-                        </div>
-                    </div>
-
-                    <div class="input-group">
-                        <label>நிரவல்</label>
-                        <input type="text" id="niraval" class="styled-input" placeholder="நிரவல் உள்ளீடு செய்">
-                        <div class="time-capture-btn-group">
-                            <button type="button" class="action-btn secondary mark-time-btn" data-target="niraval-start"
-                                title="Set Start Time">S</button>
-                            <input type="text" id="niraval-start" class="styled-input time-input" placeholder="Start"
-                                readonly>
-                            <button type="button" class="action-btn secondary mark-time-btn" data-target="niraval-end"
-                                title="Set End Time">E</button>
-                            <input type="text" id="niraval-end" class="styled-input time-input" placeholder="End"
-                                readonly>
-                        </div>
-                    </div>
-
-                    <div class="input-group">
-                        <label>கல்பனாஸ்வரம்</label>
-                        <input type="text" id="kalpanaswaram" class="styled-input"
-                            placeholder="கல்பனாஸ்வரம் உள்ளீடு செய்">
-                        <div class="time-capture-btn-group">
-                            <button type="button" class="action-btn secondary mark-time-btn" data-target="kalpanaswaram-start"
-                                title="Set Start Time">S</button>
-                            <input type="text" id="kalpanaswaram-start" class="styled-input time-input" placeholder="Start"
-                                readonly>
-                            <button type="button" class="action-btn secondary mark-time-btn" data-target="kalpanaswaram-end"
-                                title="Set End Time">E</button>
-                            <input type="text" id="kalpanaswaram-end" class="styled-input time-input" placeholder="End"
-                                readonly>
-                        </div>
-                    </div>
-
-
-                    <div class="input-group">
-                        <label>சங்கதி</label>
-                        <input type="text" id="sangathi" class="styled-input" placeholder="சங்கதி உள்ளீடு செய்">
-                        <div class="time-capture-btn-group">
-                            <button type="button" class="action-btn secondary mark-time-btn" data-target="sangathi-start"
-                                title="Set Start Time">S</button>
-                            <input type="text" id="sangathi-start" class="styled-input time-input" placeholder="Start"
-                                readonly>
-                            <button type="button" class="action-btn secondary mark-time-btn" data-target="sangathi-end"
-                                title="Set End Time">E</button>
-                            <input type="text" id="sangathi-end" class="styled-input time-input" placeholder="End"
-                                readonly>
-                        </div>
-                    </div>
-
-                    <div class="input-group">
-                        <label>இயற்றியவர்</label>
-                        <input type="text" id="composer" class="styled-input" placeholder="இசையமைப்பாளர் உள்ளிடவும்">
-                    </div>
-
-                    <div class="input-group">
-                        <label>பாடியவர் பெயர்</label>
-                        <input type="text" id="paadiyavar" class="styled-input"
-                            placeholder="பாடியவர் பெயரை உள்ளீடு செய்">
-                    </div>
-
-                    <div class="input-group">
-                        <label>பாடல் விளக்கம் <span style="color: red;">*</span></label>
-                        <textarea id="song_description" class="styled-input" rows="2"
-                            placeholder="பாடல் விளக்கம் உள்ளீடு செய்"></textarea>
-                    </div>
-
-                    <div class="input-group">
-                        <label>பாடல் விவரிப்பு <span style="color: red;">*</span></label>
-                        <textarea id="narration" class="styled-input" rows="2"
-                            placeholder="விவரிப்பு உள்ளீடு செய்"></textarea>
+                        <input type="text" id="song_type-other" class="input other-input" placeholder="குறிப்பிடவும்..." style="display:none;">
                     </div>
                 </div>
 
-
-                <div class="form-actions">
-                    <button id="add-log-btn" class="action-btn primary"><i class="fa-solid fa-plus"></i> பதிவு
-                        சேர்</button>
-                </div>
-            </section>
-
-            <!-- Logs Section -->
-            <section class="logs-section glass-panel">
-                <div class="logs-header">
-                    <h2><i class="fa-solid fa-list-ul"></i> சேமிக்கப்பட்ட பதிவுகள்</h2>
-                    <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                        <button id="export-btn" class="action-btn secondary"><i class="fa-solid fa-floppy-disk"></i> CSV சேமி</button>
-                        <a href="/download" id="download-btn" class="action-btn success"><i class="fa-solid fa-download"></i> CSV பதிவிறக்கம்</a>
-                        <a href="/download_yaml" id="download-yaml-btn" class="action-btn primary"><i class="fa-solid fa-file-code"></i> YAML பதிவிறக்கம்</a>
+                <div class="field-row">
+                    <div class="field"><label>மேளம் எண்</label><input type="number" class="input" id="melam_number" min="1" max="72" placeholder="1–72"></div>
+                    <div class="field">
+                        <label>காலம்</label>
+                        <select id="kalam" class="input">
+                            <option value="">காலம் தேர்வு</option>
+                            <option value="slow">மெதுவாக (Slow)</option>
+                            <option value="medium">நடுத்தரம் (Medium)</option>
+                            <option value="fast">வேகமாக (Fast)</option>
+                        </select>
                     </div>
                 </div>
 
-                <div class="table-container">
-                    <table id="logs-table">
-                        <thead>
-                            <tr>
-                                <th>தொடக்கம்</th>
-                                <th>முடிவு</th>
-                                <th>பெயர்</th>
-                                <th>தாளம்</th>
-                                <th>காலம்</th>
-                                <th>ராகம்</th>
-                                <th>மொழி</th>
-                                <th>பண்</th>
-                                <th>கருவிகள்</th>
-                                <th>பாடல் வகை</th>
-                                <th>ஆலாபனை</th>
-                                <th>நிரவல்</th>
-                                <th>கல்பனாஸ்வரம்</th>
-                                <th>சங்கதி</th>
-                                <th>இயற்றியவர்</th>
-                                <th>பாடியவர்</th>
-                                <th>பாடல் விளக்கம்</th>
-                                <th>விவரிப்பு</th>
-                                <th>செயல்கள்</th>
-                            </tr>
-                        </thead>
-                        <tbody id="logs-body">
-                            <!-- Logs will be inserted here -->
-                            <tr class="empty-row">
-                                <td colspan="19">இன்னும் சிறுகுறிப்புகள் இல்லை.</td>
-                            </tr>
-                        </tbody>
-                    </table>
+                <div class="field">
+                    <label>கருவிகள்</label>
+                    <div class="checkbox-list" id="instruments-container">
+                        <label><input type="checkbox" name="instrument" value="குரல்"> குரல்</label>
+                        <label><input type="checkbox" name="instrument" value="வயலின்"> வயலின்</label>
+                        <label><input type="checkbox" name="instrument" value="மிருதங்கம்"> மிருதங்கம்</label>
+                        <label><input type="checkbox" name="instrument" value="வீணை"> வீணை</label>
+                        <label><input type="checkbox" name="instrument" value="புல்லாங்குழல்"> புல்லாங்குழல்</label>
+                        <label><input type="checkbox" name="instrument" value="நாதஸ்வரம்"> நாதஸ்வரம்</label>
+                        <label><input type="checkbox" name="instrument" id="instrument-other-cb" value="Other"> மற்றவை</label>
+                    </div>
+                    <input type="text" id="instruments-other" class="input other-input" placeholder="குறிப்பிடவும்..." style="display:none;">
                 </div>
-            </section>
-            
-            </div> <!-- End Tab 1 (Metadata) -->
+            </div>
 
-            <!-- TAB 2: MOTIF -->
-            <div id="tab-motif" class="tab-pane">
-                <section class="glass-panel" style="margin-bottom: 20px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                        <h2><i class="fa-solid fa-wave-square"></i> Motif Waveform & Regions</h2>
-                    </div>
-                    
+            <!-- SECTION 3: MUSICAL ELEMENTS -->
+            <div class="form-section">
+                <div class="section-title"><i class="fa-solid fa-sliders"></i> இசை கூறுகள்</div>
 
-                    <div id="motif-song-details" style="font-size: 0.95rem; color: var(--primary); margin-bottom: 12px; font-weight: 600; display: none; background: rgba(99,102,241,0.08); padding: 10px 14px; border-radius: 8px; border-left: 4px solid var(--primary);">
+                <!-- Alapana -->
+                <div class="element-block" data-element="alapana" data-key="A">
+                    <div class="element-head">
+                        <span class="element-name">ஆலாபனை <span class="kbd-hint">(A)</span></span>
+                        <label class="toggle">
+                            <span class="toggle-off">இல்லை</span>
+                            <input type="checkbox" class="element-toggle" data-element="alapana">
+                            <span class="track"></span>
+                            <span class="toggle-on">உள்ளது</span>
+                        </label>
                     </div>
-                    <div class="audio-controls" style="margin-bottom: 15px;">
-                        <button id="motif-play-pause-btn" class="control-btn"><i class="fa-solid fa-play"></i></button>
-                        <div class="time-display" style="margin-left: 12px; font-size: 1rem; font-weight: 600; color: var(--text-primary);">
-                            <span id="motif-current-time">00:00.0</span> / <span id="motif-total-time">00:00.0</span>
-                        </div>
-                        <button id="motif-add-region-btn" class="action-btn success" style="margin-left: auto;">Add Motif Region</button>
+                    <div class="element-detail">
+                        <div class="range-list" data-element="alapana"></div>
+                        <button type="button" class="btn ghost small add-range-btn" data-element="alapana"><i class="fa-solid fa-plus"></i> வரம்பு சேர்</button>
                     </div>
-                    
-                    <div id="motif-waveform"></div>
-                    <div style="text-align: right; margin-top: 6px;">
-                        <button id="motif-zoom-in" class="action-btn secondary"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
-                        <button id="motif-zoom-out" class="action-btn secondary"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
-                    </div>
+                </div>
 
-                    <!-- Start / End Time Tag Controls for Motif -->
-                    <div class="region-time-tagger" style="margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: rgba(99,102,241,0.07); border: 1px solid rgba(99,102,241,0.25); border-radius: 10px; padding: 14px 18px;">
-                        <i class="fa-solid fa-tag" style="color: var(--primary); font-size:1.1rem;"></i>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <label style="font-weight:600; color:var(--text-secondary); font-size:0.85rem;">Start Time</label>
-                            <input type="text" id="motif-tag-start" class="styled-input time-input" placeholder="00:00.00" style="width:90px; text-align:center;">
-                            <button id="motif-set-start-btn" class="action-btn success" style="padding: 5px 12px; font-size:0.8rem;">Set</button>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <label style="font-weight:600; color:var(--text-secondary); font-size:0.85rem;">End Time</label>
-                            <input type="text" id="motif-tag-end" class="styled-input time-input" placeholder="00:00.00" style="width:90px; text-align:center;">
-                            <button id="motif-set-end-btn" class="action-btn danger" style="padding: 5px 12px; font-size:0.8rem;">Set</button>
-                        </div>
-                        <button id="motif-tag-region-btn" class="action-btn primary" style="margin-left: auto;">
-                            <i class="fa-solid fa-bookmark"></i> Tag Region
-                        </button>
+                <!-- Niraval -->
+                <div class="element-block" data-element="niraval" data-key="N">
+                    <div class="element-head">
+                        <span class="element-name">நிரவல் <span class="kbd-hint">(N)</span></span>
+                        <label class="toggle">
+                            <span class="toggle-off">இல்லை</span>
+                            <input type="checkbox" class="element-toggle" data-element="niraval">
+                            <span class="track"></span>
+                            <span class="toggle-on">உள்ளது</span>
+                        </label>
                     </div>
-                </section>
+                    <div class="element-detail">
+                        <div class="range-list" data-element="niraval"></div>
+                        <button type="button" class="btn ghost small add-range-btn" data-element="niraval"><i class="fa-solid fa-plus"></i> வரம்பு சேர்</button>
+                    </div>
+                </div>
 
-                <section class="glass-panel">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                        <h2>Motif Tags</h2>
-                        <div style="display: flex; gap: 0.75rem;">
-                            <button id="export-motif-btn" class="action-btn secondary"><i class="fa-solid fa-floppy-disk"></i> CSV Export</button>
-                            <a href="/download_motif_yaml" id="download-motif-yaml-btn" class="action-btn primary"><i class="fa-solid fa-file-code"></i> YAML Download</a>
-                        </div>
+                <!-- Kalpanaswaram -->
+                <div class="element-block" data-element="kalpanaswaram" data-key="K">
+                    <div class="element-head">
+                        <span class="element-name">கல்பனாஸ்வரம் <span class="kbd-hint">(K)</span></span>
+                        <label class="toggle">
+                            <span class="toggle-off">இல்லை</span>
+                            <input type="checkbox" class="element-toggle" data-element="kalpanaswaram">
+                            <span class="track"></span>
+                            <span class="toggle-on">உள்ளது</span>
+                        </label>
                     </div>
-                    <div class="table-container">
-                        <table class="logs-table">
-                            <thead>
-                                <tr>
-                                    <th>Play</th>
-                                    <th>Start Time</th>
-                                    <th>End Time</th>
-                                    <th>Motif (Layers)</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="motif-regions-table-body">
-                                <tr class="empty-row"><td colspan="5">No regions added.</td></tr>
-                            </tbody>
-                        </table>
+                    <div class="element-detail">
+                        <div class="range-list" data-element="kalpanaswaram"></div>
+                        <button type="button" class="btn ghost small add-range-btn" data-element="kalpanaswaram"><i class="fa-solid fa-plus"></i> வரம்பு சேர்</button>
                     </div>
-                </section>
-            </div> <!-- End Tab 2: MOTIF -->
+                </div>
 
-            <!-- TAB 3: EMOTION -->
-            <div id="tab-emotion" class="tab-pane">
-                <section class="glass-panel" style="margin-bottom: 20px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                        <h2><i class="fa-solid fa-face-smile"></i> Emotion Waveform & Regions</h2>
+                <!-- Sangathi -->
+                <div class="element-block" data-element="sangathi" data-key="G">
+                    <div class="element-head">
+                        <span class="element-name">சங்கதி <span class="kbd-hint">(G)</span></span>
+                        <label class="toggle">
+                            <span class="toggle-off">இல்லை</span>
+                            <input type="checkbox" class="element-toggle" data-element="sangathi">
+                            <span class="track"></span>
+                            <span class="toggle-on">உள்ளது</span>
+                        </label>
                     </div>
+                    <div class="element-detail">
+                        <div class="range-list" data-element="sangathi"></div>
+                        <button type="button" class="btn ghost small add-range-btn" data-element="sangathi"><i class="fa-solid fa-plus"></i> வரம்பு சேர்</button>
+                    </div>
+                </div>
+            </div>
 
-                    <div style="background: rgba(99,102,241,0.05); padding: 15px; border-radius: 8px; margin-bottom: 20px; border-left: 4px solid var(--primary);">
-                        <h4 style="margin: 0 0 10px 0; color: var(--primary);"><i class="fa-solid fa-book"></i> Emotion Reference</h4>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; font-size: 0.9rem; color: var(--text-primary);">
-                            <div><strong>நகை</strong> – Laughter / Joy</div>
-                            <div><strong>அழுகை</strong> – Crying / Sorrow</div>
-                            <div><strong>இளிவரல்</strong> – Shame / Humiliation</div>
-                            <div><strong>மருட்கை</strong> – Astonishment / Wonder</div>
-                            <div><strong>அச்சம்</strong> – Fear</div>
-                            <div><strong>பெருமிதம்</strong> – Pride / Delight</div>
-                            <div><strong>வெகுளி</strong> – Anger</div>
-                            <div><strong>உவகை</strong> – Pleasure / Happiness</div>
-                        </div>
-                    </div>
+            <!-- SECTION 4: NOTES -->
+            <div class="form-section">
+                <div class="section-title"><i class="fa-solid fa-pen"></i> குறிப்புகள்</div>
+                <div class="field">
+                    <label>குறிப்புகள் (விருப்பம்)</label>
+                    <textarea class="input" id="notes" rows="3" placeholder="கூடுதல் குறிப்புகள்..."></textarea>
+                </div>
+            </div>
+        </div>
 
-                    <div id="emotion-song-details" style="font-size: 0.95rem; color: var(--primary); margin-bottom: 12px; font-weight: 600; display: none; background: rgba(99,102,241,0.08); padding: 10px 14px; border-radius: 8px; border-left: 4px solid var(--primary);">
-                    </div>
-                    <div class="audio-controls" style="margin-bottom: 15px;">
-                        <button id="emotion-play-pause-btn" class="control-btn"><i class="fa-solid fa-play"></i></button>
-                        <div class="time-display" style="margin-left: 12px; font-size: 1rem; font-weight: 600; color: var(--text-primary);">
-                            <span id="emotion-current-time">00:00.0</span> / <span id="emotion-total-time">00:00.0</span>
-                        </div>
-                        <button id="emotion-add-region-btn" class="action-btn success" style="margin-left: auto;">Add Emotion Region</button>
-                    </div>
-                    
-                    <div id="emotion-waveform"></div>
-                    <div style="text-align: right; margin-top: 6px;">
-                        <button id="emotion-zoom-in" class="action-btn secondary"><i class="fa-solid fa-magnifying-glass-plus"></i></button>
-                        <button id="emotion-zoom-out" class="action-btn secondary"><i class="fa-solid fa-magnifying-glass-minus"></i></button>
-                    </div>
+        <div class="form-footer">
+            <button class="btn success block" id="save-btn"><i class="fa-solid fa-floppy-disk"></i> சேமி <span class="kbd-hint" style="color:rgba(255,255,255,0.8)">(Ctrl+S)</span></button>
+            <button class="btn ghost block small" id="skip-btn"><i class="fa-solid fa-forward-step"></i> தவிர்</button>
+        </div>
+    </aside>
+</div>
 
-                    <!-- Start / End Time Tag Controls for Emotion -->
-                    <div class="region-time-tagger" style="margin-top: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: rgba(99,102,241,0.07); border: 1px solid rgba(99,102,241,0.25); border-radius: 10px; padding: 14px 18px;">
-                        <i class="fa-solid fa-tag" style="color: var(--primary); font-size:1.1rem;"></i>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <label style="font-weight:600; color:var(--text-secondary); font-size:0.85rem;">Start Time</label>
-                            <input type="text" id="emotion-tag-start" class="styled-input time-input" placeholder="00:00.00" style="width:90px; text-align:center;">
-                            <button id="emotion-set-start-btn" class="action-btn success" style="padding: 5px 12px; font-size:0.8rem;">Set</button>
-                        </div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <label style="font-weight:600; color:var(--text-secondary); font-size:0.85rem;">End Time</label>
-                            <input type="text" id="emotion-tag-end" class="styled-input time-input" placeholder="00:00.00" style="width:90px; text-align:center;">
-                            <button id="emotion-set-end-btn" class="action-btn danger" style="padding: 5px 12px; font-size:0.8rem;">Set</button>
-                        </div>
-                        <button id="emotion-tag-region-btn" class="action-btn primary" style="margin-left: auto;">
-                            <i class="fa-solid fa-bookmark"></i> Tag Region
-                        </button>
-                    </div>
-                </section>
-
-                <section class="glass-panel">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                        <h2>Emotion Tags</h2>
-                        <div style="display: flex; gap: 0.75rem;">
-                            <button id="export-emotion-btn" class="action-btn secondary"><i class="fa-solid fa-floppy-disk"></i> CSV Export</button>
-                            <a href="/download_emotion_yaml" id="download-emotion-yaml-btn" class="action-btn primary"><i class="fa-solid fa-file-code"></i> YAML Download</a>
-                        </div>
-                    </div>
-                    <div class="table-container">
-                        <table class="logs-table" style="overflow: visible;">
-                            <thead>
-                                <tr>
-                                    <th>Play</th>
-                                    <th>Start Time</th>
-                                    <th>End Time</th>
-                                    <th>Primary (Score 1)</th>
-                                    <th>2nd Emotion</th>
-                                    <th>3rd Emotion</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="emotion-regions-table-body">
-                                <tr class="empty-row"><td colspan="7">No regions added.</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-            </div> <!-- End Tab 3: EMOTION -->
-
-        </main>
+<!-- ============================= SCAN MODAL ============================= -->
+<div class="modal-overlay" id="scan-modal">
+    <div class="modal">
+        <h3>கோப்புறை விவரங்கள்</h3>
+        <p class="modal-sub" id="scan-modal-sub">இந்த கோப்புறையில் உள்ள பாடகர் பெயர் என்ன?</p>
+        <div class="field">
+            <label>பாடகர் பெயர்</label>
+            <input type="text" class="input" id="scan-artist" placeholder="எ.கா. M.S. Subbulakshmi">
+        </div>
+        <div class="field">
+            <label>பாடகர் குறியீடு</label>
+            <input type="text" class="input" id="scan-artist-code" placeholder="MS" maxlength="4" style="text-transform:uppercase;">
+        </div>
+        <p class="muted" style="font-size:0.85rem;color:var(--text-muted);margin:0.25rem 0 0;">
+            வகை (PANN / CARN) ஒவ்வொரு பாடலையும் குறிப்பிடும்போது தேர்வு செய்யலாம் — கலந்த கோப்புறையும் சரி.
+        </p>
+        <div class="scan-status" id="scan-status"></div>
+        <div class="modal-actions">
+            <button class="btn ghost" id="scan-cancel">ரத்து</button>
+            <button class="btn primary" id="scan-confirm"><i class="fa-solid fa-magnifying-glass"></i> ஸ்கேன் & சேர்</button>
+        </div>
     </div>
+</div>
 
-    <!-- Scripts -->
-    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    
-    <!-- WaveSurfer.js & Plugins -->
-    <script src="https://unpkg.com/wavesurfer.js@7/dist/wavesurfer.min.js"></script>
-    <script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/regions.min.js"></script>
-    <script src="https://unpkg.com/wavesurfer.js@7/dist/plugins/timeline.min.js"></script>
-    
-    <script src="/static/js/main.js"></script>
+<!-- Segment-preview popup (click a waveform tag to play just that slice) -->
+<div class="preview-popup" id="preview-popup">
+    <i class="fa-solid fa-circle-play pp-icon"></i>
+    <div class="pp-info">
+        <div class="pp-label">—</div>
+        <div class="pp-time">00:00 – 00:00</div>
+    </div>
+    <button class="pp-stop" title="நிறுத்து"><i class="fa-solid fa-stop"></i></button>
+</div>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<!-- ============================= SCRIPTS (all local) ============================= -->
+<script src="/static/vendor/jquery/jquery.min.js"></script>
+<script src="/static/vendor/select2/select2.min.js"></script>
+<script src="/static/vendor/wavesurfer/wavesurfer.min.js"></script>
+<script src="/static/vendor/wavesurfer/wavesurfer-regions.min.js"></script>
+<script src="/static/vendor/wavesurfer/wavesurfer-timeline.min.js"></script>
+<script src="/static/js/auth.js"></script>
+<script src="/static/js/queue.js"></script>
+<script src="/static/js/main.js"></script>
 </body>
-
 </html>

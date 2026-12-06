@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>நிர்வாக பலகை — Annotator v4</title>
+    <link rel="stylesheet" href="/static/vendor/fonts/fonts.css">
+    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <style>
+        body { overflow: auto; }
+        .admin-wrap { max-width: 1100px; margin: 0 auto; padding: 1.5rem; }
+        .admin-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--panel-border); }
+        .admin-header h1 { font-size: 1.6rem; display: flex; align-items: center; gap: 0.6rem; }
+        .admin-grid { display: grid; grid-template-columns: 1fr; gap: 1.25rem; }
+        .admin-card { background: var(--panel-bg); backdrop-filter: blur(14px); border: 1px solid var(--panel-border); border-radius: var(--radius-lg); padding: 1.5rem; box-shadow: var(--shadow-sm); }
+        .admin-card h2 { font-size: 1.2rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 0.65rem 0.75rem; border-bottom: 1px solid rgba(0,0,0,0.08); text-align: left; font-size: 0.95rem; }
+        th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+        .role-badge { padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
+        .role-admin { background: rgba(99,102,241,0.15); color: var(--primary-hover); }
+        .role-annotator { background: rgba(16,185,129,0.15); color: var(--success-hover); }
+        .mini-progress { height: 8px; background: rgba(0,0,0,0.08); border-radius: 999px; overflow: hidden; width: 120px; display: inline-block; vertical-align: middle; }
+        .mini-progress > div { height: 100%; background: linear-gradient(90deg, var(--success), #34d399); }
+        .form-inline { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.75rem; align-items: end; }
+        .form-inline .field { margin: 0; }
+        .form-inline label { font-size: 0.9rem; }
+        .muted { color: var(--text-muted); font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+<div class="admin-wrap">
+    <div class="admin-header">
+        <h1><i class="fa-solid fa-user-shield"></i> நிர்வாக பலகை</h1>
+        <div class="header-right">
+            <div class="dropdown">
+                <button class="link-btn" id="export-toggle"><i class="fa-solid fa-download"></i> அனைத்தையும் ஏற்றுமதி <i class="fa-solid fa-chevron-down" style="font-size:0.7rem;"></i></button>
+                <div class="dropdown-menu" id="export-menu">
+                    <a href="/api/admin/export?format=csv"><i class="fa-solid fa-file-csv"></i> CSV (அனைத்தும்)</a>
+                    <a href="/api/admin/export?format=json"><i class="fa-solid fa-file-code"></i> JSON (அனைத்தும்)</a>
+                    <a href="/api/admin/export?format=yaml"><i class="fa-solid fa-file-lines"></i> YAML (அனைத்தும்)</a>
+                </div>
+            </div>
+            <a class="link-btn" href="/"><i class="fa-solid fa-arrow-left"></i> குறிப்பீட்டுக்கு திரும்பு</a>
+            <a class="link-btn" href="/logout"><i class="fa-solid fa-right-from-bracket"></i> வெளியேறு</a>
+        </div>
+    </div>
+
+    <div class="admin-grid">
+        <!-- Annotators + progress -->
+        <div class="admin-card">
+            <h2><i class="fa-solid fa-users"></i> குறிப்பாளர்கள் & முன்னேற்றம்</h2>
+            <p class="muted" style="margin-bottom:1rem;">சேகரித்த ஒவ்வொரு குறிப்பாளரின் <code>{பெயர்}.db</code> கோப்பையும் இந்த நிரல் இருக்கும் கோப்புறையில் வைத்தால், அவர்கள் இங்கே தோன்றுவார்கள்.</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>பெயர்</th><th>தரவுக் கோப்பு</th>
+                        <th>முன்னேற்றம்</th><th>குறிப்பீடுகள்</th><th>சராசரி நேரம்</th>
+                    </tr>
+                </thead>
+                <tbody id="users-body">
+                    <tr><td colspan="5" class="muted" style="text-align:center;padding:1.5rem;">ஏற்றுகிறது...</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="admin-card">
+            <h2><i class="fa-solid fa-circle-info"></i> ஒருங்கிணைப்பு (Merge)</h2>
+            <p class="muted">அனைத்து குறிப்பாளர்களின் <code>{username}.db</code> கோப்புகளையும் ஒரு கோப்புறையில் சேகரித்து, கீழ்க்கண்ட கட்டளையை இயக்கவும்:</p>
+            <pre style="background:rgba(0,0,0,0.06);padding:0.85rem;border-radius:8px;margin-top:0.5rem;overflow-x:auto;">python merge_tool.py --input ./collected_dbs/ --output master.db</pre>
+            <p class="muted">இது <code>master.db</code> + <code>master_export.csv</code> + <code>master_export.yaml</code> ஐ உருவாக்கி, பல குறிப்பாளர்களால் குறிப்பிடப்பட்ட பாடல்களைக் (inter-annotator) கண்டறியும்.</p>
+        </div>
+    </div>
+</div>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script src="/static/js/auth.js"></script>
+<script>
+(function () {
+    "use strict";
+    function fmtTime(sec) {
+        if (sec === null || sec === undefined) return "—";
+        const m = Math.floor(sec / 60), s = Math.round(sec % 60);
+        return m + "m " + s + "s";
+    }
+    async function loadUsers() {
+        const body = document.getElementById("users-body");
+        try {
+            const res = await API.get("/api/admin/users");
+            if (res.status !== "success") { body.innerHTML = '<tr><td colspan="5">பிழை</td></tr>'; return; }
+            if (!res.users.length) { body.innerHTML = '<tr><td colspan="5" class="muted">குறிப்பாளர் தரவு இல்லை</td></tr>'; return; }
+            let html = "";
+            res.users.forEach(function (u) {
+                const st = u.stats;
+                let prog = '<span class="muted">— தரவு இல்லை</span>';
+                if (st) {
+                    const pct = st.songs_total ? Math.round(st.annotated / st.songs_total * 100) : 0;
+                    prog = '<span class="mini-progress"><div style="width:' + pct + '%"></div></span> '
+                        + '<span class="muted">' + st.annotated + "/" + st.songs_total + "</span>";
+                }
+                html += "<tr>"
+                    + "<td><strong>" + escapeHtml(u.username) + "</strong></td>"
+                    + '<td><code>' + escapeHtml(u.db) + "</code></td>"
+                    + "<td>" + prog + "</td>"
+                    + "<td>" + (st ? st.annotations : "—") + "</td>"
+                    + "<td>" + (st ? fmtTime(st.avg_time_sec) : "—") + "</td>"
+                    + "</tr>";
+            });
+            body.innerHTML = html;
+        } catch (e) { console.error(e); body.innerHTML = '<tr><td colspan="5">பிழை</td></tr>'; }
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        loadUsers();
+    });
+})();
+</script>
+</body>
+</html>

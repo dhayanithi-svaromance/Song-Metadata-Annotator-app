@@ -6,4 +6,17 @@ AnnotatorApp (1).exe_extracted/
 build/
 Annotator_v3.exe
 *.spec
+!Annotator_v4.spec
+
+# Annotator v4 runtime artifacts (per-laptop, never committed)
+*.db
+*.db-wal
+*.db-shm
+.secret_key
+master_export.csv
+master_export.yaml
+*.zip
+dist/
+profile.json
+static/audio/*.wav
 
